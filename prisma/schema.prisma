@@ -1,0 +1,151 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+//////////////////////////////////////////////////////
+// 📁 FILES
+//////////////////////////////////////////////////////
+
+model File {
+  id        String   @id @default(uuid())
+  path      String   @unique
+  language  String?
+  createdAt DateTime @default(now())
+
+  functions Function[]
+  imports   Import[]
+  exports   Export[]
+}
+
+//////////////////////////////////////////////////////
+// 🧠 FUNCTIONS (NODES)
+//////////////////////////////////////////////////////
+
+model Function {
+  id        String   @id @default(uuid())
+  name      String
+  fileId    String
+  file      File     @relation(fields: [fileId], references: [id])
+
+  startLine Int
+  endLine   Int
+
+  // type: function | arrow | class_method
+  type      String?
+
+  createdAt DateTime @default(now())
+
+  // Graph relationships
+  outgoingCalls Call[] @relation("OutgoingCalls")
+  incomingCalls Call[] @relation("IncomingCalls")
+
+  logs Log[]
+
+  @@index([name])
+  @@index([fileId])
+}
+
+//////////////////////////////////////////////////////
+// 🔗 CALL GRAPH (EDGES)
+//////////////////////////////////////////////////////
+
+model Call {
+  id          String   @id @default(uuid())
+
+  fromId      String
+  toId        String?
+
+  from        Function @relation("OutgoingCalls", fields: [fromId], references: [id])
+  to          Function? @relation("IncomingCalls", fields: [toId], references: [id])
+
+  // If unresolved (external/dynamic)
+  toName      String?
+
+  createdAt   DateTime @default(now())
+
+  @@index([fromId])
+  @@index([toId])
+}
+
+//////////////////////////////////////////////////////
+// 📦 IMPORTS
+//////////////////////////////////////////////////////
+
+model Import {
+  id           String   @id @default(uuid())
+  fileId       String
+  file         File     @relation(fields: [fileId], references: [id])
+
+  importedName String
+  alias        String?
+  source       String   // "./api"
+
+  createdAt    DateTime @default(now())
+
+  @@index([fileId])
+}
+
+//////////////////////////////////////////////////////
+// 📤 EXPORTS
+//////////////////////////////////////////////////////
+
+model Export {
+  id         String   @id @default(uuid())
+  fileId     String
+  file       File     @relation(fields: [fileId], references: [id])
+
+  exportName String
+
+  createdAt  DateTime @default(now())
+
+  @@index([fileId])
+}
+
+//////////////////////////////////////////////////////
+// 🧾 LOGS (RUNTIME TRACE)
+//////////////////////////////////////////////////////
+
+model Log {
+  id          String   @id @default(uuid())
+
+  traceId     String
+  functionId  String?
+  function    Function? @relation(fields: [functionId], references: [id])
+
+  filePath    String?
+
+  level       String   // info | error | debug
+  message     String?
+
+  step        String?  // start | end | error
+
+  metadata    Json?
+
+  createdAt   DateTime @default(now())
+
+  @@index([traceId])
+  @@index([functionId])
+}
+
+//////////////////////////////////////////////////////
+// 🧩 ISSUES (USER REPORTED)
+//////////////////////////////////////////////////////
+
+model Issue {
+  id          String   @id @default(uuid())
+
+  title       String
+  description String?
+
+  traceId     String?  // link to logs
+
+  status      String   @default("OPEN")
+
+  createdAt   DateTime @default(now())
+}

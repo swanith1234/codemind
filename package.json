@@ -1,0 +1,41 @@
+{
+  "name": "code-mind",
+  "version": "1.0.0",
+  "description": "Standalone deterministic debugging engine and AI code intelligence tool",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "dev": "ts-node src/index.ts",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:push": "prisma db push",
+    "db:studio": "prisma studio",
+    "ingest": "ts-node src/index.ts",
+    "webhook": "ts-node src/api/server.ts"
+  },
+  "keywords": [
+    "ast",
+    "code-analysis",
+    "ts-morph",
+    "prisma"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "@octokit/rest": "^22.0.1",
+    "@prisma/client": "^5.15.0",
+    "@types/express": "^5.0.6",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "groq-sdk": "^1.1.2",
+    "simple-git": "^3.36.0",
+    "ts-morph": "^22.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "prisma": "^5.15.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.4.5"
+  }
+}
