@@ -38,6 +38,27 @@ interface CrashWebhookPayload {
   errorMessage: string;
   /** Redacted cURL string from curlGenerator */
   curlCommand?: string;
+  /** Feedback ID to link logs back to the dashboard */
+  feedbackId?: string;
+  /** URL to report status updates back to DreamPlanner */
+  callbackUrl?: string;
+}
+
+/**
+ * Utility to send status updates back to the DreamPlanner backend
+ */
+async function reportProgress(callbackUrl: string | undefined, feedbackId: string | undefined, message: string, level: 'INFO' | 'ERROR' | 'SUCCESS' = 'INFO') {
+  if (!callbackUrl || !feedbackId) return;
+  try {
+    const axios = require('axios');
+    await axios.post(callbackUrl, {
+      feedbackId,
+      message,
+      level
+    }, { timeout: 5000 });
+  } catch (err) {
+    console.error(`[Progress] Failed to report to dashboard: ${(err as Error).message}`);
+  }
 }
 
 // ─── Server Setup ─────────────────────────────────────────────────────────────
@@ -124,11 +145,14 @@ async function runDebuggingLoop(
   traceId: string,
   payload: CrashWebhookPayload
 ): Promise<void> {
-  const { functionName, errorMessage, curlCommand, filePath } = payload;
+  const { functionName, errorMessage, curlCommand, filePath, feedbackId, callbackUrl } = payload;
 
   try {
+    await reportProgress(callbackUrl, feedbackId, `Agent starting resolution for function: ${functionName}`);
+
     // ── Step 1: AST retrieve + Groq LLM + file edit ─────────────────
     console.log(`\n🔧 [Loop] Step 1 — Running ResolverAgent for "${functionName}"...`);
+    await reportProgress(callbackUrl, feedbackId, "Phase 1: Analyzing AST and generating fix...");
 
     const bugReport: Parameters<typeof generateFix>[0] = {
       targetFunctionName: functionName,
@@ -139,8 +163,8 @@ async function runDebuggingLoop(
     }
 
     const fixResult = await generateFix(bugReport);
-
     console.log(`   ✅ ${fixResult}`);
+    await reportProgress(callbackUrl, feedbackId, `Fix generated: ${fixResult.slice(0, 100)}...`, 'SUCCESS');
 
     // Extract the file path from the resolver result message,
     // or fall back to the one provided by the sentinel.
@@ -155,6 +179,7 @@ async function runDebuggingLoop(
 
     // ── Step 2: Branch + Commit ──────────────────────────────────────
     console.log(`\n🌿 [Loop] Step 2 — Creating autofix branch...`);
+    await reportProgress(callbackUrl, feedbackId, "Phase 2: Creating git branch and committing patch...");
 
     const { branchName, commitHash, repoPath } = await branchAndCommit(
       patchedFilePath,
@@ -163,9 +188,11 @@ async function runDebuggingLoop(
     );
 
     console.log(`   ✅ Branch: ${branchName}  |  Commit: ${commitHash}`);
+    await reportProgress(callbackUrl, feedbackId, `Git committed. Branch: ${branchName}`, 'SUCCESS');
 
     // ── Step 3: Push + Open PR ───────────────────────────────────────
     console.log(`\n🐙 [Loop] Step 3 — Raising GitHub Pull Request...`);
+    await reportProgress(callbackUrl, feedbackId, "Phase 3: Pushing to GitHub and raising PR...");
 
     const { prUrl, prNumber } = await raisePullRequest(
       repoPath,
@@ -177,6 +204,7 @@ async function runDebuggingLoop(
     );
 
     console.log(`   ✅ PR #${prNumber} opened: ${prUrl}`);
+    await reportProgress(callbackUrl, feedbackId, `Pull Request Raised! View here: ${prUrl}`, 'SUCCESS');
 
     console.log('\n');
     console.log('╔══════════════════════════════════════════════════════════╗');
@@ -188,9 +216,10 @@ async function runDebuggingLoop(
     console.log(`  PR         : ${prUrl}`);
     console.log('');
   } catch (err: any) {
+    const msg = err?.message ?? String(err);
     console.error(`\n❌ [Loop] Debugging loop failed for traceId ${traceId}:`);
-    console.error(`   ${err?.message ?? err}`);
-    // Future: write failure status back to DB / alert channel
+    console.error(`   ${msg}`);
+    await reportProgress(callbackUrl, feedbackId, `Pipeline Failed: ${msg}`, 'ERROR');
   }
 }
 
